@@ -1,6 +1,4 @@
-﻿using System.Diagnostics;
-using System.Runtime.InteropServices;
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Launcher.lib;
 
@@ -10,9 +8,14 @@ internal static class Program
 {
     public static void Main(string[] args)
     {
-        AppConsole.EnableConsoleLogging(args);
-        
-        var builder = AppBuilder.Configure<Application>()
+        AppConfig.Load();
+
+        AppLogger.Initialize(AppConfig.ConsoleEnabled);
+
+        AppLogger.Info("Starting launcher.");
+
+        var builder = AppBuilder
+            .Configure<Application>()
             .UsePlatformDetect()
             .LogToTrace();
 
@@ -24,7 +27,9 @@ internal static class Program
     private static void AppMain(Application app, string[] args)
     {
         var window = new MainWindow();
+
         window.Show();
+
         app.Run(window);
     }
 }
