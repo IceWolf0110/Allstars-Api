@@ -26,14 +26,14 @@ internal sealed class MainWindow : Window
 
             if (!IsValidWarcraftPath(path))
             {
-                AppLogger.Info(
+                AppLogger.Warn(
                     "Warcraft III path is missing or invalid. Opening picker.");
 
                 path = await PickWarcraftAsync();
 
                 if (path == null)
                 {
-                    AppLogger.Info(
+                    AppLogger.Warn(
                         "Warcraft III selection cancelled.");
 
                     return;
@@ -42,12 +42,12 @@ internal sealed class MainWindow : Window
                 AppConfig.WarcraftPath = path;
                 AppConfig.Save();
 
-                AppLogger.Info(
+                AppLogger.Debug(
                     "Warcraft III path saved to configuration.");
             }
             else
             {
-                AppLogger.Info(
+                AppLogger.Debug(
                     "Using Warcraft III path from configuration: {Path}",
                     path);
             }
@@ -85,13 +85,13 @@ internal sealed class MainWindow : Window
         var files = await StorageProvider.OpenFilePickerAsync(
             new FilePickerOpenOptions
             {
-                Title = "Select Warcraft III.exe",
+                Title = "Select Warcraft III executable",
                 AllowMultiple = false,
                 FileTypeFilter =
                 [
                     new FilePickerFileType("Warcraft III executable")
                     {
-                        Patterns = ["Warcraft III.exe"]
+                        Patterns = ["Warcraft III.exe", "war3.exe", "Frozen Throne.exe"]
                     }
                 ]
             });
