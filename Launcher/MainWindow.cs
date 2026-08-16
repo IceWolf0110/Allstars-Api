@@ -72,12 +72,13 @@ internal sealed class MainWindow : Window
 
     private static bool IsValidWarcraftPath(string? path)
     {
-        return !string.IsNullOrWhiteSpace(path) &&
-               File.Exists(path) &&
-               string.Equals(
-                   Path.GetFileName(path),
-                   "Warcraft III.exe",
-                   StringComparison.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return false;
+
+        var fileName = Path.GetFileName(path);
+
+        return string.Equals(fileName, "Warcraft III.exe", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(fileName, "War3.exe", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<string?> PickWarcraftAsync()
@@ -91,7 +92,7 @@ internal sealed class MainWindow : Window
                 [
                     new FilePickerFileType("Warcraft III executable")
                     {
-                        Patterns = ["Warcraft III.exe"]
+                        Patterns = ["Warcraft III.exe", "War3.exe"]
                     }
                 ]
             });
@@ -102,9 +103,9 @@ internal sealed class MainWindow : Window
         var path = files[0].TryGetLocalPath();
 
         if (IsValidWarcraftPath(path)) return path;
-        
+
         AppLogger.Warn(
-            "The selected file is not Warcraft III.exe.");
+            "The selected file is not Warcraft III.exe or War3.exe.");
 
         return null;
 
@@ -140,7 +141,7 @@ internal sealed class MainWindow : Window
 
         AppLogger.Info(
             "Warcraft III has exited. Press any key to exit.");
-        
+
         Console.ReadKey();
 
         Close();
