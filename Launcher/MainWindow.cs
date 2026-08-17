@@ -1,33 +1,64 @@
-using System.Diagnostics;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
+using Launcher.Dialogs;
+using Launcher.Services;
 using Launcher.lib;
 
 namespace Launcher;
 
 internal sealed class MainWindow : Window
 {
+    private readonly WarcraftService _warcraft;
+
+    private bool _started;
+
     public MainWindow()
     {
+        _warcraft = new WarcraftService();
+
         ShowInTaskbar = false;
         WindowDecorations = WindowDecorations.None;
+
         Width = 1;
         Height = 1;
         Opacity = 0;
-
-        _ = OpenWarcraftAsync();
     }
 
-    private async Task OpenWarcraftAsync()
+    protected override void OnOpened(EventArgs e)
     {
+        base.OnOpened(e);
+
+        if (_started)
+            return;
+
+        _started = true;
+
+        _ = StartAsync();
+    }
+
+    protected override void OnClosing(
+        WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+
+        _warcraft.Stop();
+    }
+
+    private async Task StartAsync()
+    {
+        await Task.Yield();
+
         try
         {
             var path = AppConfig.WarcraftPath;
 
-            if (!IsValidWarcraftPath(path))
+            if (!WarcraftService.IsValidPath(path))
             {
                 AppLogger.Warn(
-                    "Warcraft III path is missing or invalid. Opening picker.");
+                    "Warcraft III path is missing or invalid. " +
+                    "Opening picker.");
 
                 path = await PickWarcraftAsync();
 
@@ -36,6 +67,7 @@ internal sealed class MainWindow : Window
                     AppLogger.Warn(
                         "Warcraft III selection cancelled.");
 
+                    ShutdownLauncher();
                     return;
                 }
 
@@ -52,97 +84,121 @@ internal sealed class MainWindow : Window
                     path);
             }
 
+            // Explicit null check so the compiler knows
+            // path is definitely non-null.
             if (path == null)
             {
                 AppLogger.Error(
                     "Warcraft III path is null.");
 
+                ShutdownLauncher();
                 return;
             }
 
-            await LaunchWarcraft(path);
+            await LaunchLoopAsync(path);
         }
         catch (Exception ex)
         {
             AppLogger.Error(
                 ex,
                 "Failed to launch Warcraft III.");
+
+            ShutdownLauncher();
         }
     }
 
-    private static bool IsValidWarcraftPath(string? path)
+    private async Task LaunchLoopAsync(string path)
     {
-        return !string.IsNullOrWhiteSpace(path) &&
-               File.Exists(path) &&
-               string.Equals(
-                   Path.GetFileName(path),
-                   "Warcraft III.exe",
-                   StringComparison.OrdinalIgnoreCase);
+        while (true)
+        {
+            var isRunning = await Task.Run(
+                WarcraftService.IsRunning);
+            
+            if (isRunning)
+            {
+                AppLogger.Warn(
+                    "Warcraft III is already running.");
+
+                var result =
+                    await WarcraftRunningDialog.ShowAsync();
+
+                if (result == WarcraftDialogResult.Close)
+                {
+                    AppLogger.Info(
+                        "User selected Close.");
+
+                    ShutdownLauncher();
+                    return;
+                }
+
+                AppLogger.Info(
+                    "User selected Try Again.");
+
+                await Task.Delay(50);
+
+                continue;
+            }
+
+            await _warcraft.LaunchAsync(path);
+
+            ShutdownLauncher();
+            return;
+        }
     }
 
     private async Task<string?> PickWarcraftAsync()
     {
-        var files = await StorageProvider.OpenFilePickerAsync(
-            new FilePickerOpenOptions
-            {
-                Title = "Select Warcraft III executable",
-                AllowMultiple = false,
-                FileTypeFilter =
-                [
-                    new FilePickerFileType("Warcraft III executable")
-                    {
-                        Patterns = ["Warcraft III.exe", "war3.exe", "Frozen Throne.exe"]
-                    }
-                ]
-            });
+        var files =
+            await StorageProvider.OpenFilePickerAsync(
+                new FilePickerOpenOptions
+                {
+                    Title =
+                        "Select Warcraft III executable",
+
+                    AllowMultiple = false,
+
+                    FileTypeFilter =
+                    [
+                        new FilePickerFileType(
+                            "Warcraft III executable")
+                        {
+                            Patterns =
+                            [
+                                "Warcraft III.exe",
+                                "war3.exe",
+                                "Frozen Throne.exe"
+                            ]
+                        }
+                    ]
+                });
 
         if (files.Count == 0)
             return null;
 
-        var path = files[0].TryGetLocalPath();
+        var path =
+            files[0].TryGetLocalPath();
 
-        if (IsValidWarcraftPath(path)) return path;
-        
+        if (WarcraftService.IsValidPath(path))
+            return path;
+
         AppLogger.Warn(
             "The selected file is not Warcraft III.exe.");
 
         return null;
-
     }
 
-    private async Task LaunchWarcraft(string path)
+    private static void ShutdownLauncher()
     {
-        var workingDirectory =
-            Path.GetDirectoryName(path);
+        AppLogger.Debug(
+            "Shutting down launcher.");
 
-        var process = Process.Start(
-            new ProcessStartInfo
-            {
-                FileName = path,
-                WorkingDirectory = workingDirectory ?? string.Empty,
-                Arguments = AppConfig.WarcraftArguments ?? string.Empty,
-                UseShellExecute = false
-            });
-
-        if (process == null)
+        if (Application.Current?.ApplicationLifetime
+            is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            AppLogger.Error(
-                "Failed to start Warcraft III.");
-
+            desktop.Shutdown();
             return;
         }
 
-        AppLogger.Info(
-            "Warcraft III started with process ID {ProcessId}.",
-            process.Id);
-
-        await process.WaitForExitAsync();
-
-        AppLogger.Info(
-            "Warcraft III has exited. Press any key to exit.");
-        
-        Console.ReadKey();
-
-        Close();
+        Environment.Exit(0);
     }
 }
